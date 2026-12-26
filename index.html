@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Weakest Street</title>
+  <meta name="description" content="Find the one road that cuts off the most buildings if it closes. Watch the lights go out, then try to fix it.">
+  <meta name="theme-color" content="#0a0d14">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <p class="notice"><strong>This is a planning aid, not live emergency advice.</strong> In an emergency, call your local emergency number.</p>
+
+  <main>
+    <div class="stage">
+      <div class="map">
+        <canvas id="map" role="img" aria-label="Road map"></canvas>
+        <div class="tools">
+          <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+          <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+          <button type="button" id="zoom-all" class="word" aria-label="Show the whole area">Reset</button>
+        </div>
+        <button type="button" id="xray" class="xray" aria-pressed="false">Show all weak roads</button>
+        <p id="legend" class="legend" hidden><i></i><span>Few buildings depend on it</span><span>Many</span></p>
+        <p id="hint" class="hint" hidden></p>
+        <a class="credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+      </div>
+
+      <div class="top">
+        <span class="brand"><i aria-hidden="true"></i>Weakest Street</span>
+        <fieldset class="areas">
+          <legend>Pick an area</legend>
+          <label><input type="radio" name="area" value="portland" checked><span>Isle of Portland <small>United Kingdom</small></span></label>
+          <label><input type="radio" name="area" value="eastbourne"><span>Eastbourne <small>New Zealand</small></span></label>
+          <label><input type="radio" name="area" value="masiphumelele"><span>Masiphumelele <small>South Africa</small></span></label>
+        </fieldset>
+      </div>
+
+      <div class="panel" id="panel">
+        <div aria-live="polite">
+          <p id="kicker" class="kicker"></p>
+          <h1 id="title">Loading the map</h1>
+          <p id="text"></p>
+        </div>
+        <div id="big" class="big" hidden><b id="big-number">0</b><span id="big-label"></span></div>
+        <dl id="numbers"></dl>
+        <div id="toggle" class="toggle" hidden>
+          <button type="button" id="before" aria-pressed="false">Before</button>
+          <button type="button" id="after" aria-pressed="true">After</button>
+        </div>
+        <p id="note" class="small"></p>
+        <div class="buttons">
+          <button type="button" id="main" class="primary" disabled>Find the weakest street</button>
+          <button type="button" id="mine" class="plain" hidden>Let me try to fix it</button>
+          <button type="button" id="again" class="link" hidden>Start again</button>
+        </div>
+        <details id="more" hidden>
+          <summary>Other weak roads here</summary>
+          <ol id="list"></ol>
+        </details>
+      </div>
+    </div>
+
+    <section>
+      <h2>Some places have only one way in.</h2>
+      <p class="lead">Every light on the map is a real building. When one road floods, thousands of them can lose the only route an ambulance can take. Weakest Street finds that road before it happens.</p>
+      <div class="steps">
+        <div><b>1</b><h3>Close every road</h3><p>For each stretch of road, we ask: if this closes, can you still drive everywhere? A road with no way round it is a weak road.</p></div>
+        <div><b>2</b><h3>Count the lights</h3><p>We count the buildings on the far side. The weakest street is the one that cuts off the most.</p></div>
+        <div><b>3</b><h3>Add one link</h3><p>We try new links between junctions on both sides and look for a short one that gives lots of buildings a second way in. We avoid links that run over buildings.</p></div>
+      </div>
+    </section>
+
+    <section class="proof">
+      <h2>Don’t trust us. Check it.</h2>
+      <p class="lead">A clever method (Tarjan’s algorithm) finds every weak road in one go. This button does it the slow way: it closes every road on this map, one by one, and compares.</p>
+      <button type="button" id="check" class="plain" disabled>Close every road</button>
+      <p id="check-result" aria-live="polite"></p>
+    </section>
+
+    <section class="limits">
+      <h2>What it can’t tell you</h2>
+      <ul>
+        <li>It counts buildings, not residents. A shed counts the same as a block of flats.</li>
+        <li>The lights are a picture of who can be reached by road. They don’t show real power cuts.</li>
+        <li>Grey dots are buildings that are more than 150 m from any road on the map, or on a street that isn’t joined to the others. They are never counted.</li>
+        <li>The ambulance is a demonstration. It starts from outside the map, not from a real ambulance station.</li>
+        <li>It doesn’t know which roads really flood. It only knows which ones have no way round.</li>
+        <li>If a road is drawn as two separate lanes, one for each direction, we treat them as two roads. A flood could close both.</li>
+        <li>A new link is a straight line on the map. It ignores hills, owners, nature and cost. An engineer must check it.</li>
+        <li>OpenStreetMap is made by volunteers. A road or gate can be missing or wrong.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, under the Open Database Licence. Saved on <span id="date"></span>.</p>
+    <p>A student project. AI helped to build it. No accounts, no tracking.</p>
+  </footer>
+
+  <script src="streets.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
