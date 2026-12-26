@@ -235,11 +235,40 @@ for (const [id, area] of Object.entries(globalThis.AREAS || {})) {
   });
 }
 
+// ---------- Any town: the live map must be packed the same way as the saved maps ----------
+test("a live map gives the same answer as a saved one", () => {
+  const Live = require("../live.js"), place = { id: "x", name: "Testville", country: "Nowhere", lat: 10, lon: 20 };
+  // One road leaves the loaded area. Past the junction at node 2 there is only one way in.
+  const node = (id, lat, lon) => ({ type: "node", id, lat, lon });
+  const raw = { osm3s: { timestamp_osm_base: "2026-12-26T00:00:00Z" }, elements: [
+    { type: "way", id: 1, nodes: [1, 2, 3], tags: { highway: "primary", name: "Long Road" } },
+    { type: "way", id: 2, nodes: [3, 4], tags: { highway: "residential", name: "Side Road" } },
+    { type: "way", id: 3, nodes: [3, 5], tags: { highway: "residential" } },
+    node(1, 10, 19.9), node(2, 10, 19.99), node(3, 10, 20), node(4, 10.005, 20), node(5, 9.995, 20)] };
+  const area = Live.makeArea(place, raw, "10.003,20.0001\n9.997,20.0001\n10.0001,19.995\n50,50\n");
+  const map = S.buildMap(area), [worst] = S.rankRoads(map);
+  assert.equal(map.buildings.length, 3);             // the one at 50,50 is outside the box
+  assert.equal(map.roads[worst.road].name, "Long Road");
+  assert.equal(worst.places, 2);
+  const bare = S.buildMap(Live.makeArea(place, raw, "10.003,20.0001\n"));     // hardly any buildings drawn: count corners
+  assert.equal(bare.unit, "road points");
+  assert.equal(S.rankRoads(bare)[0].places, 3);
+  assert.throws(() => Live.makeArea(place, { remark: "timed out", elements: [] }, ""));
+  const day = 864e5, stamp = (days) => JSON.stringify({ osm3s: { timestamp_osm_base: new Date(1e12 - days * day).toISOString() } });
+  Live.checkRoads(stamp(2), 1e12);
+  assert.throws(() => Live.checkRoads(stamp(90), 1e12));         // an old copy is refused
+  assert.throws(() => Live.checkRoads("{}", 1e12));
+  const names = Live.tidyPlaces([{ category: "place", lat: "33.90", lon: "73.39", name: "Murree", display_name: "Murree, Punjab, Pakistan" },
+    { category: "boundary", lat: "33.84", lon: "73.41", name: "Murree District", display_name: "Murree District, Punjab, Pakistan" },
+    { category: "shop", lat: "1", lon: "1", name: "Murree", display_name: "Murree, Somewhere" }]);
+  assert.deepEqual(names.map((p) => p.name + "/" + p.country), ["Murree/Pakistan"]);
+});
+
 test("the website never calls buildings people, and says what it is", () => {
   const page = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   assert.match(page, /planning aid, not live emergency advice/);
   assert.match(page, /openstreetmap\.org\/copyright/);
-  assert.equal(Object.keys(globalThis.AREAS).length, 3);
+  assert.equal(Object.keys(globalThis.AREAS).length, 4);
   for (const id of Object.keys(globalThis.AREAS)) assert.ok(page.includes(`value="${id}"`), id);
   assert.doesNotMatch(fs.readFileSync(path.join(ROOT, "app.js"), "utf8"), /\bpeople\b/i);
 });
