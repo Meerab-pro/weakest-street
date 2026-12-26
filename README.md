@@ -11,9 +11,9 @@ Some neighbourhoods have only one road in. If it floods or is blocked, an ambula
 Or download it and double-click `index.html`. The three maps are saved in `data/`, so it works without the internet.
 
 1. Pick an area. Every light is a building.
-2. Press **Find the weakest street**. The road closes, the ambulance has to stop, and the lights go out.
-3. Press **Fix it**. One new link brings the lights back. Switch between **Before** and **After**.
-4. Press **Can you do better?** and build your own link by tapping two junctions. The site compares it with the computer's.
+2. Press **Show me**. On a normal day, the ambulance gets through.
+3. Press **What if it floods?** The road closes, the ambulance is stuck, and the cut-off buildings go dark.
+4. Press **Build a second way in**. One new road lets help through again. Then press **Your turn** and tap two junctions to build your own.
 5. **Show all weak roads** colours every road by how many buildings depend on it. Tap any road to close it.
 
 ## Results

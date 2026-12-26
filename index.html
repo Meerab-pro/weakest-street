@@ -24,6 +24,7 @@
         <button type="button" id="xray" class="xray" aria-pressed="false">Show all weak roads</button>
         <p id="legend" class="legend" hidden><i></i><span>Few buildings depend on it</span><span>Many</span></p>
         <p id="hint" class="hint" hidden></p>
+        <p id="key" class="key"><span><i class="lit"></i>Help can reach it</span><span><i class="cut"></i>Cut off</span></p>
         <a class="credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
       </div>
 
@@ -38,6 +39,7 @@
       </div>
 
       <div class="panel" id="panel">
+        <div id="steps" class="dots" aria-hidden="true" hidden><i></i><i></i><i></i></div>
         <div aria-live="polite">
           <p id="kicker" class="kicker"></p>
           <h1 id="title">Loading the map</h1>
@@ -51,8 +53,8 @@
         </div>
         <p id="note" class="small"></p>
         <div class="buttons">
-          <button type="button" id="main" class="primary" disabled>Find the weakest street</button>
-          <button type="button" id="mine" class="plain" hidden>Let me try to fix it</button>
+          <button type="button" id="main" class="primary" disabled>Show me</button>
+          <button type="button" id="mine" class="plain" hidden>Let me choose where</button>
           <button type="button" id="again" class="link" hidden>Start again</button>
         </div>
         <details id="more" hidden>
@@ -63,12 +65,22 @@
     </div>
 
     <section>
-      <h2>Some places have only one way in.</h2>
-      <p class="lead">Every light on the map is a real building. When one road floods, thousands of them can lose the only route an ambulance can take. Weakest Street finds that road before it happens.</p>
+      <h2>Find the weak road before the flood does.</h2>
+      <p class="lead">Some places depend on a single road, and that is easy to miss until it is blocked. Weakest Street finds it early, so there is time to plan.</p>
       <div class="steps">
-        <div><b>1</b><h3>Close every road</h3><p>For each stretch of road, we ask: if this closes, can you still drive everywhere? A road with no way round it is a weak road.</p></div>
-        <div><b>2</b><h3>Count the lights</h3><p>We count the buildings on the far side. The weakest street is the one that cuts off the most.</p></div>
-        <div><b>3</b><h3>Add one link</h3><p>We try new links between junctions on both sides and look for a short one that gives lots of buildings a second way in. We avoid links that run over buildings.</p></div>
+        <div><b class="pic" aria-hidden="true">🏙️</b><h3>City planners</h3><p>See which place most needs a second road, and compare ideas before spending money.</p></div>
+        <div><b class="pic" aria-hidden="true">🚑</b><h3>Emergency teams</h3><p>Know which areas could be cut off, and plan for them before a storm.</p></div>
+        <div><b class="pic" aria-hidden="true">🏠</b><h3>Residents</h3><p>Show your council the problem on a map instead of trying to explain it.</p></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>How does it know?</h2>
+      <p class="lead">It uses real roads and buildings from OpenStreetMap.</p>
+      <div class="steps">
+        <div><b>1</b><h3>Close every road</h3><p>For each road we ask: if this closes, can you still drive everywhere?</p></div>
+        <div><b>2</b><h3>Count who is cut off</h3><p>The weakest street is the one that cuts off the most buildings.</p></div>
+        <div><b>3</b><h3>Try new roads</h3><p>We test new links between junctions and pick a short one that helps lots of buildings. We avoid running over homes.</p></div>
       </div>
     </section>
 

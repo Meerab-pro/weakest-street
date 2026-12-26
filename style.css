@@ -42,7 +42,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: 
 .hint { position: absolute; z-index: 2; left: 432px; bottom: 44px; max-width: 280px; padding: 11px 20px; border-radius: 99px; background: var(--ink); color: #111; font-weight: 600; font-size: 15px; text-align: center; pointer-events: none; }
 .credit { position: absolute; right: 0; bottom: 0; padding: 4px 24px 8px 10px; font-size: 12px; color: var(--grey); }
 
-.panel { position: absolute; z-index: 2; left: 24px; bottom: 32px; width: 384px; max-height: calc(100% - 100px); overflow: auto; padding: 28px; border: 1px solid var(--line); border-radius: 28px; background: var(--glass); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); box-shadow: 0 24px 80px rgba(0, 0, 0, .5); }
+.panel { position: absolute; z-index: 2; left: 24px; bottom: 32px; width: 384px; max-height: calc(100% - 122px); overflow: auto; padding: 28px; border: 1px solid var(--line); border-radius: 28px; background: var(--glass); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); box-shadow: 0 24px 80px rgba(0, 0, 0, .5); }
 .kicker { font-size: 14px; font-weight: 600; color: var(--light); }
 .kicker.bad { color: var(--red); } .kicker.good { color: var(--green); }
 h1 { margin-top: 6px; font-size: 38px; line-height: 1.06; letter-spacing: -.035em; overflow-wrap: break-word; }
@@ -73,6 +73,12 @@ h1 { margin-top: 6px; font-size: 38px; line-height: 1.06; letter-spacing: -.035e
 #list button { display: flex; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 9px 0; border: 0; border-top: 1px solid var(--line); background: none; font-size: 15px; text-align: left; }
 #list span { flex: none; color: var(--red); font-weight: 600; font-variant-numeric: tabular-nums; }
 
+.dots { display: flex; gap: 6px; margin-bottom: 14px; }
+.dots i { flex: 1; height: 5px; border-radius: 9px; background: rgba(255, 255, 255, .16); } .dots .on { background: var(--light); }
+.key { position: absolute; z-index: 2; left: 24px; top: 62px; display: flex; gap: 16px; font-size: 14px; font-weight: 600; text-shadow: 0 1px 6px #000; pointer-events: none; }
+.key span { display: flex; align-items: center; gap: 7px; } .key i { width: 11px; height: 11px; border-radius: 3px; }
+.key .lit { background: var(--light); box-shadow: 0 0 10px rgba(255, 210, 122, .7); } .key .cut { background: #5a2a30; box-shadow: 0 0 0 1.5px var(--red); }
+
 /* ---------- below the map ---------- */
 section { max-width: 1080px; margin: 0 auto; padding: 96px 24px 0; }
 section h2 { font-size: clamp(34px, 5.4vw, 60px); line-height: 1.05; letter-spacing: -.04em; text-wrap: balance; }
@@ -96,13 +102,15 @@ footer p + p { margin-top: 6px; }
   .areas label { flex: 1; min-width: 0; }
   .areas span { padding: 8px 2px; font-size: 13px; } .areas small { font-size: 11px; }
   .stage { display: flex; flex-direction: column; }
-  .top { order: 1; } .map { order: 2; position: relative; inset: auto; height: 50svh; min-height: 320px; } .panel { order: 3; }
+  .top { order: 1; } .map { order: 2; position: relative; inset: auto; height: 42svh; min-height: 320px; } .panel { order: 3; }
   .panel { position: relative; left: 0; bottom: 0; width: auto; max-height: none; margin: -26px 0 0; padding: 24px 20px; border-width: 1px 0 0; border-radius: 26px 26px 0 0; background: var(--card); box-shadow: none; }
   .tools { right: 12px; top: 12px; bottom: auto; } .tools button { min-width: 44px; height: 44px; }
   .xray { left: 12px; right: auto; bottom: 38px; height: 44px; } .legend { left: 14px; right: auto; bottom: 90px; width: 210px; }
   .credit { padding: 0 12px 30px; font-size: 11px; }
   .hint { top: 12px; bottom: auto; left: 12px; right: 76px; max-width: none; border-radius: 16px; font-size: 14px; }
-  h1 { font-size: 34px; }
+  h1 { font-size: 32px; }
+  .key { left: auto; right: 12px; top: auto; bottom: 62px; flex-direction: column; gap: 3px; font-size: 12px; }
   .steps { grid-template-columns: minmax(0, 1fr); }
   section { padding-top: 68px; }
 }
+.steps .pic { background: none; justify-content: start; font-size: 32px; }

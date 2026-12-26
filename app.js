@@ -10,7 +10,7 @@
   const WAVE = 1900, DRIVE = 3400;                  // how long the lights and the ambulance take (milliseconds)
 
   let map = null, area = null, found = null, ranked = [], next = null, open = null, shapes = null;
-  let state = { step: "start" };                    // start, closed (a road is shut), draw (your turn), fixed (a link was added)
+  let state = { step: "start" };                    // start, normal (the road is open), closed (it is shut), draw (your turn), fixed (a link was added)
   let view = { x: 0, y: 0, scale: 1 }, xray = false;
   let lights = null, ambulance = null;              // the two moving things
   let move = null, timer = 0;                       // move = where the map is gliding to
@@ -91,7 +91,8 @@
     }
     if (xray) for (const g of shapes.weak) { pen.globalAlpha = .25; stroke(g.path, g.colour, g.size * 3); pen.globalAlpha = 1; stroke(g.path, g.colour, g.size); }
 
-    if (state.road !== undefined) {
+    if (state.step === "normal") { const road = roadsPath([state.road]); pen.globalAlpha = .3; stroke(road, C.blue, 16); pen.globalAlpha = 1; stroke(road, "#fff", 5); }
+    else if (state.road !== undefined) {
       const mended = state.step === "fixed" && state.showAfter;
       if (state.cut.cutPoints.length) {
         pen.globalAlpha = mended ? .35 : .6 * clamp((now - lights.start) / WAVE);
@@ -112,11 +113,46 @@
       for (const p of state.picks) dot(map.points[p].xy, 8, C.blue);
     }
     drawAmbulance(now);
-    if (state.road !== undefined) cross(middleOf(map.roads[state.road].line));
+    const shut = state.road !== undefined && state.step !== "normal", middle = state.road !== undefined && middleOf(map.roads[state.road].line);
+    if (shut) { flood(middle); cross(middle); }
     pen.restore();
+    drawLabels(shut, middle);
 
     function dot(p, r, colour) { pen.beginPath(); pen.arc(p[0], p[1], px(r), 0, 7); pen.fillStyle = colour; pen.fill(); pen.setLineDash([]); pen.lineWidth = px(2.5); pen.strokeStyle = "#fff"; pen.stroke(); }
     function ring(p, r) { const path = new Path2D(); path.arc(p[0], p[1], r, 0, 7); stroke(path, "rgba(111,177,255,.4)", 1.5, [6, 8]); }
+    function flood(p) {                 // blue water round the closed road
+      const age = lights ? now - lights.start : 1e9;
+      pen.fillStyle = "rgba(64,150,255,.3)"; pen.beginPath(); pen.arc(p[0], p[1], px(30 * clamp(age / 500)), 0, 7); pen.fill();
+      for (const late of [0, 500, 1000]) {
+        const t = (age - late) / 1200;
+        if (t > 0 && t < 1) { const wave = new Path2D(); wave.arc(p[0], p[1], px(20 + 46 * t), 0, 7); pen.globalAlpha = 1 - t; stroke(wave, "#58a6ff", 3); pen.globalAlpha = 1; }
+      }
+    }
+    // Short words next to things on the map, so nobody has to guess.
+    function drawLabels(shut, middle) {
+      const tags = [], t = ambulance ? clamp((now - ambulance.start) / DRIVE) : 0, narrow = w <= 760;
+      if (state.step === "normal") tags.push([middle, "The only road in", "#fff", "#111"]);
+      if (shut && state.step !== "draw") tags.push([middle, state.cut.cutPoints.length ? "Road flooded" : "Road closed", "#e5342b", "#fff"]);
+      if (state.step === "fixed" && state.showAfter) tags.push([middleOf(state.line), "New road", C.green, "#08240f"]);
+      if (ambulance) {
+        tags.push([ambulance.target, t < 1 ? "Help needed here" : ambulance.arrives ? "Help arrived" : "No help can arrive", t < 1 ? "#8b5cf6" : ambulance.arrives ? C.green : C.red, t === 1 && ambulance.arrives ? "#08240f" : "#fff"]);
+        if (t < 1 && !narrow) tags.push([along(ambulance.line, (1 - (1 - t) ** 2) * ambulance.length).point, "Ambulance", "#1d4ed8", "#fff"]);
+      }
+      pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+      pen.font = `600 ${narrow ? 12 : 14}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+      pen.textBaseline = "middle";
+      const free = freeSpace(), high = narrow ? 24 : 28, placed = [];
+      for (const [p, words, back, ink] of tags) {
+        const sx = (p[0] - x) * scale + w / 2, sy = (p[1] - y) * scale + h / 2, wide = pen.measureText(words).width + 20;
+        let left = sx + 22, top = sy - high / 2;
+        if (left + wide > w - 8 || (ambulance && p === ambulance.target && sx - 22 - wide > free.left + 6)) left = sx - 22 - wide;
+        if (left < free.left + 6) left = Math.max(left, free.left + 6);
+        while (placed.some(([a, b, c]) => left < a + c && left + wide > a && Math.abs(top - b) < high + 2)) top += high + 4;
+        placed.push([left, top, wide]);
+        pen.fillStyle = back; pen.beginPath(); pen.roundRect(left, top, wide, high, high / 2); pen.fill();
+        pen.fillStyle = ink; pen.fillText(words, left + 10, top + high / 2 + .5);
+      }
+    }
     function cross(p) {                  // the "road closed" sign, with its name
       dot(p, 14, "#e5342b");
       const s = px(5), [a, b] = p, path = new Path2D();
@@ -292,7 +328,7 @@
   }
 
   // The ambulance drives from outside the map to the far end of the cut-off area.
-  function sendAmbulance(wholeMap, closed, watch) {
+  function sendAmbulance(wholeMap, closed, watch, stops = closed < 0) {
     ambulance = null;
     const trip = S.distancesFrom(wholeMap, S.OUTSIDE, closed);
     if (!isFinite(trip.far[state.target])) return;
@@ -301,14 +337,14 @@
     for (const { road, forward } of S.routeTo(wholeMap, trip, state.target)) {
       let part = wholeMap.roads[road].line;
       if (!forward) part = [...part].reverse();
-      if (road === watch) { passed = true; if (closed < 0) { line.push(...along(part, lengthOf(part) / 2).line); break; } }
+      if (road === watch) { passed = true; if (stops) { line.push(...along(part, lengthOf(part) / 2).line); break; } }
       if (!passed) before += lengthOf(part);
       line.push(...part);
     }
     // Skip the long drive before the interesting part.
     const [x0, y0, x1, y1] = boxOf(state.cut.cutRoads.map((r) => map.roads[r].line)), skip = before - Math.max(700, 0.3 * Math.hypot(x1 - x0, y1 - y0));
     if (skip > 0) { const cut = along(line, skip), rest = line.slice(cut.line.length - 1); line = [cut.point, ...rest]; }
-    ambulance = { line, length: lengthOf(line), target: map.points[state.target].xy, arrives: closed >= 0, start: performance.now() + (still() ? -1e9 : 300), km: trip.far[state.target] };
+    ambulance = { line, length: lengthOf(line), target: map.points[state.target].xy, arrives: !stops, start: performance.now() + (still() ? -1e9 : 300), km: trip.far[state.target] };
   }
 
   function farEnd(cut, from) {            // the cut-off junction that is furthest away and has buildings by it
@@ -319,9 +355,9 @@
   }
 
   // ---------- The steps ----------
-  function close(id, zoom) {
+  function close(id, zoom, story = false) {
     const cut = S.closeRoad(map, id, next, open), r = map.roads[id], isCut = new Set(cut.cutPoints);
-    state = { step: "closed", road: id, cut, joined: open[r.from], cutPath: roadsPath(cut.cutRoads) };
+    state = { step: "closed", story, road: id, cut, joined: open[r.from], cutPath: roadsPath(cut.cutRoads) };
     lights = ambulance = null;
     if (cut.cutPoints.length) {
       const near = isCut.has(r.to) ? r.to : r.from;
@@ -334,6 +370,15 @@
     }
     show();
     if (zoom) goTo(cutView([])); else play();
+  }
+  // Step 1: a normal day. The road is open and the ambulance gets through.
+  function normalDay() {
+    const id = ranked[0].road, r = map.roads[id], cut = S.closeRoad(map, id, next, open), near = cut.cutPoints.includes(r.to) ? r.to : r.from;
+    state = { step: "normal", road: id, cut };
+    lights = null;
+    state.target = farEnd(cut, near);
+    sendAmbulance(map, -1, id, false);
+    show(); goTo(cutView([]));
   }
   const cutView = (more) => boxView(boxOf([map.roads[state.road].line, ...state.cut.cutRoads.map((r) => map.roads[r].line), ...more]));
 
@@ -389,8 +434,8 @@
     if (S.distanceToLine(map.points[id].xy, road) < S.KEEP_AWAY) state.problem = "That is too close to the closed road. A flood could block both.";
     else if (first === undefined) state.picks = [id];
     else if (isCut.has(first) === isCut.has(id)) { state.picks = [id]; state.problem = "Both ends are on the same side. Join the dark side to the bright side."; }
-    else if (S.distance(map.points[first].xy, map.points[id].xy) > LONGEST_LINK) state.problem = "That link is longer than " + metres(LONGEST_LINK) + ". Try somewhere closer.";
-    else if (S.lineCrosses(map.points[first].xy, map.points[id].xy, road)) state.problem = "That link crosses the closed road. Go another way.";
+    else if (S.distance(map.points[first].xy, map.points[id].xy) > LONGEST_LINK) state.problem = "That road is longer than " + metres(LONGEST_LINK) + ". Try somewhere closer.";
+    else if (S.lineCrosses(map.points[first].xy, map.points[id].xy, road)) state.problem = "That road crosses the closed road. Go another way.";
     else return build({ from: first, to: id, length: S.distance(map.points[first].xy, map.points[id].xy) }, true);
     show(); draw();
   }
@@ -400,10 +445,15 @@
   function show() {
     const { step } = state, start = step === "start", fixed = step === "fixed", drawing = step === "draw", numbers = [];
     const set = (id, text) => { $(id).textContent = text; };
-    let kicker = area.name, mood = "", title = "One road closes. Who gets cut off?", text = "", note = "", big = null, mainText = "", mineText = "";
+    let kicker = area.name + ", " + area.country, mood = "", title = "If one road floods, can an ambulance still reach you?", text = "", note = "", big = null, mainText = "", mineText = "";
     if (start) {
-      text = "Every light is a building. Find the road that would leave the most of them with no way in, or tap any road to close it.";
-      mainText = "Find the weakest street";
+      text = "Some places have only one road in. This map finds that road, shows who gets cut off, and helps you plan a second way in.";
+      note = "Every light on the map is a real building.";
+      mainText = "Show me";
+    } else if (step === "normal") {
+      kicker = "Step 1 of 3: a normal day"; title = "The ambulance gets through.";
+      text = "But look at the white road, " + loud(nameOf(state.road)) + ". Every building past it depends on that one road.";
+      mainText = "What if it floods?";
     } else {
       const { cut, road } = state, name = nameOf(road), worst = ranked[0] && ranked[0].road === road;
       title = name;
@@ -415,13 +465,14 @@
         text = isFinite(state.detour ?? Infinity) ? "There is another way round. It is about " + metres(state.detour) + " long."
           : "There is another way round.";
       } else if (step === "closed") {
-        kicker = worst ? "The weakest street" : "Road closed"; mood = "bad";
-        text = "If it closes here, there is no other way in. The ambulance has to stop.";
-        big = [cut.places, "buildings cut off".replace("buildings", map.unit), ""];
+        kicker = state.story ? "Step 2 of 3: the road floods" : worst ? "The weakest street" : "You closed this road"; mood = "bad";
+        title = "The ambulance is stuck.";
+        text = name.replace(/^Unnamed/, "The unnamed") + " was the only way in. No ambulance can drive to the dark area.";
+        big = [cut.places, map.unit + " cut off", ""];
         if (cut.onRoad) note = "Not counted: " + unit(cut.onRoad) + " on the closed stretch itself.";
-        if (state.none) note = "We found no sensible link within " + metres(LONGEST_LINK) + ". ";
-        else mainText = "Fix it";
-        mineText = "Let me try to fix it";
+        if (state.none) note = "We found no sensible new road within " + metres(LONGEST_LINK) + ". ";
+        else mainText = "Build a second way in";
+        mineText = "Let me choose where";
       } else if (drawing) {
         kicker = "Your turn"; title = "Beat the computer";
         text = state.picks.length ? "Now tap a junction on the other side of the closed road, within " + metres(LONGEST_LINK) + "."
@@ -430,17 +481,17 @@
         mainText = "Show me the computer’s answer";
       } else {
         const after = state.showAfter, saved = cut.places - state.stillCut;
-        kicker = after ? (state.mine ? "Your link" : "Fixed with one new link") : "Before"; mood = after ? "good" : "bad";
-        title = after ? (saved === cut.places ? "Every light is back on" : "Some lights are back on") : name;
-        text = after ? "When " + loud(name) + " closes, there is now a second way in." : "Without a new link, there is no other way in.";
-        big = after ? [saved, map.unit + " reconnected", "good"] : [cut.places, map.unit + " cut off", ""];
+        kicker = after ? (state.mine ? "Your new road" : state.story ? "Step 3 of 3: one new road" : "One new road") : "Before"; mood = after ? "good" : "bad";
+        title = after ? (saved === cut.places ? "Help can get through again." : "Help can reach some of them.") : "The ambulance is stuck.";
+        text = after ? "Even if " + loud(name) + " floods, there is now a second way in." : "Without the new road, there is no other way in.";
+        big = after ? [saved, map.unit + " can be reached again", "good"] : [cut.places, map.unit + " cut off", ""];
         if (after) {
-          numbers.push([state.mine ? "Your link" : "New link", metres(state.link.length)]);
+          numbers.push([state.mine ? "Your road" : "New road", metres(state.link.length)]);
           if (state.mine) {
             const other = computerLink();
-            if (other) numbers.push(["The computer’s link", metres(other.length)]);
+            if (other) numbers.push(["The computer’s road", metres(other.length)]);
           }
-          numbers.push(["Only one way in, whole map", count(state.oneWayAfter), "was " + count(found.oneWayIn)]);
+          if (state.mine) numbers.push(["Still only one way in, whole map", count(state.oneWayAfter), "was " + count(found.oneWayIn)]);
           if (state.mine) {
             const other = computerLink(), better = other && S.withLink(map, other.from, other.to);
             if (better) note = verdict(state.oneWayAfter, S.findBridges(better).oneWayIn, state.link.length, other.length, state.houses) + " ";
@@ -449,8 +500,8 @@
         const warn = [];
         if (state.wet) warn.push("crosses water (so it needs a bridge)");
         if (state.houses) warn.push("runs over or right beside " + unit(state.houses));
-        if (after) note += (warn.length ? "This link " + warn.join(" and ") + ". " : "") + "It is a straight line for ideas only. An engineer must check it.";
-        mineText = state.mine ? "Try again" : "Can you do better?";
+        if (after) note += (warn.length ? "This road " + warn.join(" and ") + ". " : "") + "It is a straight line for ideas only. An engineer must check it.";
+        mineText = state.mine ? "Try again" : "Your turn: can you do better?";
         if (state.mine) mainText = "Show me the computer’s answer";
       }
     }
@@ -461,7 +512,10 @@
     if (big) { set("big-label", big[1]); if (!lights || still()) set("big-number", count(big[0])); }
     $("main").hidden = !mainText; $("main").disabled = false; set("main", mainText);
     $("mine").hidden = !mineText; set("mine", mineText);
-    $("again").hidden = start; $("toggle").hidden = !fixed; $("more").hidden = start || drawing || fixed;
+    $("again").hidden = start; $("toggle").hidden = !fixed; $("more").hidden = start || drawing || fixed || step === "normal";
+    $("key").hidden = drawing;
+    [...$("steps").children].forEach((dot, i) => { dot.className = i < ["normal", "closed", "fixed"].indexOf(step) + 1 ? "on" : ""; });
+    $("steps").hidden = start || drawing || (!state.story && step !== "normal");
     $("before").setAttribute("aria-pressed", !state.showAfter); $("after").setAttribute("aria-pressed", !!state.showAfter);
     document.querySelector(".map").classList.toggle("drawing", drawing);
     $("hint").hidden = !drawing;
@@ -479,10 +533,10 @@
   // Compare the two links in the way that matters: how many buildings still have one way in, then how long the link is.
   function verdict(mine, computer, myLength, itsLength, houses) {
     const helps = mine < computer * 1.02, shorter = myLength < itsLength;
-    if (houses > S.FEW_HOUSES) return "Your link runs over buildings, so the computer would not allow it.";
-    if (helps && shorter) return "You beat the computer: your link is shorter and helps about as many buildings, or more.";
-    if (mine < computer) return "You helped more buildings than the computer, with a longer link.";
-    if (shorter) return "Your link is shorter, but the computer’s gives more buildings a second way in.";
+    if (houses > S.FEW_HOUSES) return "Your road runs over buildings, so the computer would not allow it.";
+    if (helps && shorter) return "You beat the computer: your road is shorter and helps about as many buildings, or more.";
+    if (mine < computer) return "You helped more buildings than the computer, with a longer road.";
+    if (shorter) return "Your road is shorter, but the computer’s gives more buildings a second way in.";
     return "The computer wins this time.";
   }
 
@@ -502,8 +556,9 @@
   }
 
   $("main").onclick = () => {
-    if (state.step !== "start") return fix();
-    if (ranked.length) close(ranked[0].road, true);
+    if (state.step !== "start" && state.step !== "normal") return fix();
+    if (state.step === "normal") return close(state.road, true, true);
+    if (ranked.length) normalDay();
     else $("text").textContent = "Good news: no single road here cuts anything off.";
   };
   $("mine").onclick = yourTurn;
