@@ -6,6 +6,7 @@
   const C = { sea: "#0c1626", land: "#1a2131", water: "#0c1626", small: "#343f54", main: "#53617c", light: [255, 210, 122], dark: [66, 40, 48],
     red: "#ff5a4f", green: "#3ddc84", blue: "#6fb1ff", white: "#f5f5f7", ink: "#0a0d14" };
   const MAIN = new Set(["motorway", "trunk", "primary", "secondary", "tertiary"]);
+  const FEW = 20;                                   // fewer buildings than this: good news, not a story
   const LONGEST_LINK = S.LINK_LIMITS.at(-1);
   const WAVE = 1900, DRIVE = 3400;                  // how long the lights and the ambulance take (milliseconds)
 
@@ -13,10 +14,13 @@
   let state = { step: "start" };                    // start, normal (the road is open), closed (it is shut), draw (your turn), fixed (a link was added)
   let view = { x: 0, y: 0, scale: 1 }, xray = false;
   let lights = null, ambulance = null;              // the two moving things
+  let story = 0;                                    // the timer that moves the story on by itself
   let move = null, timer = 0;                       // move = where the map is gliding to
 
   const count = (n) => Math.round(n).toLocaleString("en-GB");
-  const unit = (n) => count(n) + " " + (n === 1 ? map.unit.replace(/s$/, "") : map.unit);
+  const corners = () => map.unit === "road points";      // too few buildings on this map, so we count street corners
+  const thing = () => (corners() ? "street corners" : "buildings");
+  const unit = (n) => count(n) + " " + (n === 1 ? thing().replace(/s$/, "") : thing());
   const metres = (m) => (m < 950 ? Math.max(10, Math.round(m / 10) * 10) + " m" : (m / 1000).toFixed(1) + " km");
   const clamp = (n) => Math.min(1, Math.max(0, n));
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.hidden;
@@ -46,7 +50,9 @@
   }
   const roadsPath = (ids) => { const p = new Path2D(); for (const id of ids) trace(p, map.roads[id].line); return p; };
 
+  let lamps = [];                         // every light: [where, its road]
   function prepare() {
+    lamps = corners() ? map.points.slice(1).map((p, i) => [p.xy, next[i + 1][0]?.[1] ?? -1]) : map.buildings.map((p, i) => [p, map.buildingRoad[i]]);
     const lines = (list) => list.map((l) => S.unpack(l).map(map.toXY));
     map.land = lines(area.land); map.water = lines(area.water); map.rivers = lines(area.rivers);
     const land = new Path2D(), water = new Path2D(), rivers = new Path2D(), ids = map.roads.map((_, i) => i);
@@ -181,11 +187,10 @@
     const { x, y, scale } = view, size = Math.max(1.5, 6 * scale), glow = size + Math.min(5, size * 1.8), past = now - (lights ? lights.start : 0);
     pen.setTransform(ratio, 0, 0, ratio, 0, 0);
     const [r, g, b] = C.light, [r2, g2, b2] = C.dark, on = [], off = [], between = [], unknown = [];
-    map.buildings.forEach((p, i) => {
+    lamps.forEach(([p, road]) => {
       const sx = (p[0] - x) * scale + w / 2, sy = (p[1] - y) * scale + h / 2;
       if (sx < -9 || sy < -9 || sx > w + 9 || sy > h + 9) return;
-      const road = map.buildingRoad ? map.buildingRoad[i] : -1;
-      if (map.buildingRoad && (road < 0 || !open[map.roads[road].from])) return unknown.push([sx, sy]);   // not by a road we can follow
+      if (road < 0 || !open[map.roads[road].from]) return unknown.push([sx, sy]);   // not by a road we can follow
       let level = 1;
       if (lights && road >= 0 && lights.wait[road] >= 0) {
         const t = clamp((past - lights.wait[road] * (WAVE - 300)) / 300);
@@ -350,14 +355,15 @@
   function farEnd(cut, from) {            // the cut-off junction that is furthest away and has buildings by it
     const { far } = S.distancesFrom(map, from, state.road, false, next);
     let best = cut.cutPoints[0], most = -1;
-    for (const p of cut.cutPoints) if (isFinite(far[p]) && far[p] > most && next[p].some(([, r]) => map.roads[r].places)) { most = far[p]; best = p; }
+    for (const p of cut.cutPoints) if (isFinite(far[p]) && far[p] > most && next[p].some(([, r]) => corners() || map.roads[r].places)) { most = far[p]; best = p; }
     return best;
   }
 
   // ---------- The steps ----------
-  function close(id, zoom, story = false) {
+  function close(id, zoom, told = false) {
+    clearTimeout(story);
     const cut = S.closeRoad(map, id, next, open), r = map.roads[id], isCut = new Set(cut.cutPoints);
-    state = { step: "closed", story, road: id, cut, joined: open[r.from], cutPath: roadsPath(cut.cutRoads) };
+    state = { step: "closed", story: told, road: id, cut, joined: open[r.from], cutPath: roadsPath(cut.cutRoads) };
     lights = ambulance = null;
     if (cut.cutPoints.length) {
       const near = isCut.has(r.to) ? r.to : r.from;
@@ -373,6 +379,12 @@
   }
   // Step 1: a normal day. The road is open and the ambulance gets through.
   function normalDay() {
+    clearTimeout(story);
+    if (!ranked.length || ranked[0].places < (corners() ? FEW / 2 : FEW)) { state = { step: "safe" }; lights = ambulance = null; show(); return goTo(home()); }
+    openStory();
+    if (!still()) story = setTimeout(() => { if (state.step === "normal") close(state.road, true, true); }, DRIVE + 1500);
+  }
+  function openStory() {
     const id = ranked[0].road, r = map.roads[id], cut = S.closeRoad(map, id, next, open), near = cut.cutPoints.includes(r.to) ? r.to : r.from;
     state = { step: "normal", road: id, cut };
     lights = null;
@@ -440,20 +452,24 @@
     show(); draw();
   }
 
-  function restart() { state = { step: "start" }; lights = ambulance = null; show(); goTo(home()); }
+  function restart() { clearTimeout(story); looking++; state = { step: "start" }; lights = ambulance = null; say(""); show(); goTo(home()); $("town").value = ""; if (innerWidth > 760) $("town").focus(); }
 
   function show() {
     const { step } = state, start = step === "start", fixed = step === "fixed", drawing = step === "draw", numbers = [];
     const set = (id, text) => { $(id).textContent = text; };
-    let kicker = area.name + ", " + area.country, mood = "", title = "If one road floods, can an ambulance still reach you?", text = "", note = "", big = null, mainText = "", mineText = "";
+    let kicker = placeName(), mood = "", title = "", text = "", note = "", big = null, mainText = "", mineText = "";
     if (start) {
-      text = "Some places have only one road in. This map finds that road, shows who gets cut off, and helps you plan a second way in.";
-      note = "Every light on the map is a real building.";
-      mainText = "Show me";
+      title = "";
+    } else if (step === "safe") {
+      const worst = ranked[0];
+      kicker = placeName(); mood = "good"; title = "Good news: no single road cuts off many buildings.";
+      text = worst ? "Even the weakest road here cuts off only " + unit(worst.places) + "." : "Every place on this map has another way round.";
+      note = "We checked " + count(map.roads.length) + " roads and " + (corners() ? "every corner" : unit(map.buildings.length)) + ". The map may be missing some.";
+      mainText = "Check another place"; mineText = worst ? "Show me that road" : "";
     } else if (step === "normal") {
-      kicker = "Step 1 of 3: a normal day"; title = "The ambulance gets through.";
-      text = "But look at the white road, " + loud(nameOf(state.road)) + ". Every building past it depends on that one road.";
-      mainText = "What if it floods?";
+      kicker = placeName() + ": a normal day"; title = "The ambulance gets through.";
+      text = "It has to use " + loud(nameOf(state.road)) + ". There is no other way.";
+      mainText = "Now flood the road";
     } else {
       const { cut, road } = state, name = nameOf(road), worst = ranked[0] && ranked[0].road === road;
       title = name;
@@ -465,14 +481,14 @@
         text = isFinite(state.detour ?? Infinity) ? "There is another way round. It is about " + metres(state.detour) + " long."
           : "There is another way round.";
       } else if (step === "closed") {
-        kicker = state.story ? "Step 2 of 3: the road floods" : worst ? "The weakest street" : "You closed this road"; mood = "bad";
+        kicker = state.story ? "Then the road floods" : worst ? "The weakest street" : "You closed this road"; mood = "bad";
         title = "The ambulance is stuck.";
         text = name.replace(/^Unnamed/, "The unnamed") + " was the only way in. No ambulance can drive to the dark area.";
-        big = [cut.places, map.unit + " cut off", ""];
+        big = [cut.places, thing() + " cut off", ""];
         if (cut.onRoad) note = "Not counted: " + unit(cut.onRoad) + " on the closed stretch itself.";
         if (state.none) note = "We found no sensible new road within " + metres(LONGEST_LINK) + ". ";
-        else mainText = "Build a second way in";
-        mineText = "Let me choose where";
+        else mainText = "How can we fix it?";
+        if (corners()) note = "Few buildings are on the map here, so each light is a street corner.";
       } else if (drawing) {
         kicker = "Your turn"; title = "Beat the computer";
         text = state.picks.length ? "Now tap a junction on the other side of the closed road, within " + metres(LONGEST_LINK) + "."
@@ -481,13 +497,13 @@
         mainText = "Show me the computer’s answer";
       } else {
         const after = state.showAfter, saved = cut.places - state.stillCut;
-        kicker = after ? (state.mine ? "Your new road" : state.story ? "Step 3 of 3: one new road" : "One new road") : "Before"; mood = after ? "good" : "bad";
+        kicker = after ? (state.mine ? "Your new road" : state.story ? "The fix: one new road" : "One new road") : "Before"; mood = after ? "good" : "bad";
         title = after ? (saved === cut.places ? "Help can get through again." : "Help can reach some of them.") : "The ambulance is stuck.";
-        text = after ? "Even if " + loud(name) + " floods, there is now a second way in." : "Without the new road, there is no other way in.";
-        big = after ? [saved, map.unit + " can be reached again", "good"] : [cut.places, map.unit + " cut off", ""];
+        text = after ? "If " + loud(name) + " floods, one new road of " + metres(state.link.length) + " gives a second way in." : "Without the new road, there is no other way in.";
+        big = after ? [saved, thing() + " can be reached again", "good"] : [cut.places, thing() + " cut off", ""];
         if (after) {
-          numbers.push([state.mine ? "Your road" : "New road", metres(state.link.length)]);
           if (state.mine) {
+            numbers.push(["Your road", metres(state.link.length)]);
             const other = computerLink();
             if (other) numbers.push(["The computer’s road", metres(other.length)]);
           }
@@ -498,11 +514,12 @@
           }
         }
         const warn = [];
+        if (area.live && after) note += "We can’t see water on this map, so check that it doesn’t cross any. ";
         if (state.wet) warn.push("crosses water (so it needs a bridge)");
         if (state.houses) warn.push("runs over or right beside " + unit(state.houses));
-        if (after) note += (warn.length ? "This road " + warn.join(" and ") + ". " : "") + "It is a straight line for ideas only. An engineer must check it.";
-        mineText = state.mine ? "Try again" : "Your turn: can you do better?";
-        if (state.mine) mainText = "Show me the computer’s answer";
+        if (after) note += (warn.length ? "This road " + warn.join(" and ") + ". " : "") + "This is only an idea. An engineer must check it.";
+        mainText = "Check another place";
+        mineText = state.mine ? "Try again" : "Can you find a better road?";
       }
     }
     set("kicker", kicker); $("kicker").className = "kicker " + mood;
@@ -512,10 +529,12 @@
     if (big) { set("big-label", big[1]); if (!lights || still()) set("big-number", count(big[0])); }
     $("main").hidden = !mainText; $("main").disabled = false; set("main", mainText);
     $("mine").hidden = !mineText; set("mine", mineText);
-    $("again").hidden = start; $("toggle").hidden = !fixed; $("more").hidden = start || drawing || fixed || step === "normal";
-    $("key").hidden = drawing;
+    $("again").hidden = start || fixed || step === "safe"; $("toggle").hidden = !fixed; $("more").hidden = step !== "closed" || state.story || !rowsReady;
+    $("key").hidden = drawing || start;
+    $("home").hidden = !start; $("panel").hidden = start;
+    document.body.className = "at-" + step;
     [...$("steps").children].forEach((dot, i) => { dot.className = i < ["normal", "closed", "fixed"].indexOf(step) + 1 ? "on" : ""; });
-    $("steps").hidden = start || drawing || (!state.story && step !== "normal");
+    $("steps").hidden = start || drawing || step === "safe" || (!state.story && step !== "normal");
     $("before").setAttribute("aria-pressed", !state.showAfter); $("after").setAttribute("aria-pressed", !!state.showAfter);
     document.querySelector(".map").classList.toggle("drawing", drawing);
     $("hint").hidden = !drawing;
@@ -540,6 +559,7 @@
     return "The computer wins this time.";
   }
 
+  let rowsReady = false;
   function fillList() {           // one line per street name, so one long road doesn't fill the list
     const names = new Set(ranked.length ? [nameOf(ranked[0].road)] : []), rows = [];
     for (const b of ranked) {
@@ -552,17 +572,17 @@
       li.append(button); rows.push(li);
       if (rows.length === 4) break;
     }
+    rowsReady = rows.length > 0;
     $("list").replaceChildren(...rows);
   }
 
   $("main").onclick = () => {
-    if (state.step !== "start" && state.step !== "normal") return fix();
     if (state.step === "normal") return close(state.road, true, true);
-    if (ranked.length) normalDay();
-    else $("text").textContent = "Good news: no single road here cuts anything off.";
+    if (state.step === "closed" || state.step === "draw") return fix();
+    restart();
   };
-  $("mine").onclick = yourTurn;
-  $("again").onclick = restart;
+  $("mine").onclick = () => (state.step === "safe" ? close(ranked[0].road, true) : yourTurn());
+  $("again").onclick = $("brand").onclick = restart;
   $("before").onclick = () => showSide(false);
   $("after").onclick = () => showSide(true);
 
@@ -577,32 +597,83 @@
       (wrong ? `${count(wrong)} answers did not match.` : "Every answer matched the clever method.");
   };
 
-  // ---------- Loading an area ----------
-  let wanted = "";
-  function load(id) {
-    wanted = id;
-    $("main").disabled = $("check").disabled = true; $("check-result").textContent = "";
-    const ready = () => {
-      if (wanted !== id) return;
-      area = AREAS[id]; map = S.buildMap(area); next = S.neighbours(map); open = S.reachable(map, -1, next);
-      found = S.findBridges(map, next); ranked = S.rankRoads(map, found);
-      state = { step: "start" }; lights = ambulance = move = null;
-      prepare(); fillList();
-      const [y, m, d] = area.mapDate.split("-").map(Number);
-      $("date").textContent = new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-      $("check").disabled = false;
-      show();
-      view = home(); draw();
-    };
+  // ---------- Choosing a place ----------
+  let looking = 0;                       // goes up with every new search, so an old slow answer is ignored
+  const placeName = () => area.name + (area.country && !area.name.includes(area.country) ? ", " + area.country : "");
+  function say(words, busy = false) {
+    $("status").textContent = words; $("status").classList.toggle("busy", busy);
+    $("go").disabled = busy; $("choices").hidden = true; $("examples").hidden = busy;
+  }
+
+  function showPlace(id, tell) {            // put a map on the screen, and start the story if asked
+    area = AREAS[id]; map = S.buildMap(area); next = S.neighbours(map); open = S.reachable(map, -1, next);
+    found = S.findBridges(map, next); ranked = S.rankRoads(map, found);
+    state = { step: "start" }; lights = ambulance = move = null;
+    $("check-result").textContent = "";
+    prepare(); fillList();
+    const [y, m, d] = area.mapDate.split("-").map(Number);
+    $("date").textContent = y ? new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "today";
+    $("check").disabled = false;
+    show();
+    view = home(); draw();
+    if (tell) normalDay();
+  }
+
+  function example(id, tell) {
+    const mine = ++looking;
+    const ready = () => { if (mine === looking) { say(""); showPlace(id, tell); } };
     if (globalThis.AREAS && AREAS[id]) return ready();
     const file = document.createElement("script");
     file.src = "data/" + id + ".js"; file.onload = ready;
-    file.onerror = () => { file.remove(); if (wanted === id) { $("title").textContent = "The map did not load"; $("text").textContent = "Check that the data folder is next to this page, then pick the area again."; } };
+    file.onerror = () => { file.remove(); if (mine === looking) say("That map did not load. Check your internet and try again."); };
     document.head.append(file);
   }
-  for (const input of document.querySelectorAll("input[name=area]")) {
-    input.addEventListener("change", () => load(input.value));
-    input.addEventListener("click", () => { if (wanted === input.value && !(globalThis.AREAS && AREAS[wanted])) load(input.value); });
+
+  async function checkTown(place) {
+    const mine = ++looking;
+    say("Getting the roads of " + place.name + "…", true);
+    const slow = setTimeout(() => {      // don't leave anyone staring at an empty screen
+      if (mine !== looking) return;
+      say("Still getting " + place.name + ". The free map server is slow, so this can take a minute.", true);
+      $("examples").hidden = false;
+    }, 9000);
+    try {
+      if (!AREAS[place.id]) AREAS[place.id] = await Live.get(place);
+      if (mine !== looking) return;
+      if (!AREAS[place.id].ways.length) { delete AREAS[place.id]; return say("We found no roads there. Try a bigger town nearby."); }
+      say("Closing every road, one by one…", true);
+      setTimeout(() => { if (mine === looking) { say(""); showPlace(place.id, true); } }, 60);
+    } catch (problem) {
+      if (mine === looking) say("The free map server is too busy right now. Try again in a minute, or watch an example.");
+    } finally { clearTimeout(slow); }
   }
-  load(document.querySelector("input[name=area]:checked").value);
+
+  $("search").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const words = $("town").value.trim();
+    if (!words) { say("Type a town first, for example Banff."); return $("town").focus(); }
+    // Places we already have open at once, without the internet.
+    const saved = [...$("examples").querySelectorAll("button")].find((b) => b.textContent.split(",")[0].replace("Isle of ", "").toLowerCase() === words.split(",")[0].replace(/^isle of /i, "").trim().toLowerCase());
+    if (saved && (!words.includes(",") || saved.textContent.toLowerCase().includes(words.split(",").at(-1).trim().toLowerCase()))) return example(saved.value, true);
+    const mine = ++looking;
+    $("town").blur();
+    say("Looking for " + words + "…", true);
+    let places;
+    try { places = await Live.find(words); }
+    catch { if (mine === looking) say("The search is not answering. Check your internet, or watch an example."); return; }
+    if (mine !== looking) return;
+    if (!places.length) return say("We couldn’t find “" + words + "”. Check the spelling, or add the country.");
+    if (places.length === 1) return checkTown(places[0]);
+    say("Which one?");
+    $("examples").hidden = true; $("choices").hidden = false;
+    $("choices").replaceChildren(...places.map((p) => {
+      const button = document.createElement("button"), small = document.createElement("small");
+      button.type = "button"; button.textContent = p.name;
+      small.textContent = [...new Set([p.where[0], p.where.at(-1)])].filter(Boolean).join(", ");
+      button.append(small); button.onclick = () => checkTown(p);
+      return button;
+    }));
+  });
+  for (const button of $("examples").querySelectorAll("button")) button.onclick = () => example(button.value, true);
+  example("portland", false);
 })();

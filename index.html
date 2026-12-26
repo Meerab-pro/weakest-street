@@ -28,21 +28,32 @@
         <a class="credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
       </div>
 
-      <div class="top">
-        <span class="brand"><i aria-hidden="true"></i>Weakest Street</span>
-        <fieldset class="areas">
-          <legend>Pick an area</legend>
-          <label><input type="radio" name="area" value="portland" checked><span>Isle of Portland <small>United Kingdom</small></span></label>
-          <label><input type="radio" name="area" value="eastbourne"><span>Eastbourne <small>New Zealand</small></span></label>
-          <label><input type="radio" name="area" value="masiphumelele"><span>Masiphumelele <small>South Africa</small></span></label>
-        </fieldset>
+      <div class="top"><button type="button" id="brand" class="brand"><i aria-hidden="true"></i>Weakest Street</button></div>
+
+      <div class="home" id="home">
+        <h1>If one road floods, is your town cut off?</h1>
+        <p class="sub">Type any town in the world. We find the road it depends on most.</p>
+        <form id="search">
+          <input id="town" type="text" placeholder="Type your town" aria-label="Your town" autocomplete="off" enterkeyhint="search" maxlength="80">
+          <button type="submit" id="go">Check</button>
+        </form>
+        <p id="status" class="status" role="status"></p>
+        <div id="choices" class="choices" hidden></div>
+        <div id="examples" class="examples">
+          <span>Or watch an example:</span>
+          <button type="button" value="portland">Isle of Portland, UK</button>
+          <button type="button" value="banff">Banff, Canada</button>
+          <button type="button" value="eastbourne">Eastbourne, New Zealand</button>
+          <button type="button" value="masiphumelele">Masiphumelele, South Africa</button>
+        </div>
+        <ol class="how"><li><b>1</b>Type your town</li><li><b>2</b>Watch the road flood</li><li><b>3</b>See how to fix it</li></ol>
       </div>
 
-      <div class="panel" id="panel">
+      <div class="panel" id="panel" hidden>
         <div id="steps" class="dots" aria-hidden="true" hidden><i></i><i></i><i></i></div>
         <div aria-live="polite">
           <p id="kicker" class="kicker"></p>
-          <h1 id="title">Loading the map</h1>
+          <h2 id="title"></h2>
           <p id="text"></p>
         </div>
         <div id="big" class="big" hidden><b id="big-number">0</b><span id="big-label"></span></div>
@@ -53,9 +64,9 @@
         </div>
         <p id="note" class="small"></p>
         <div class="buttons">
-          <button type="button" id="main" class="primary" disabled>Show me</button>
-          <button type="button" id="mine" class="plain" hidden>Let me choose where</button>
-          <button type="button" id="again" class="link" hidden>Start again</button>
+          <button type="button" id="main" class="primary" disabled></button>
+          <button type="button" id="mine" class="plain" hidden></button>
+          <button type="button" id="again" class="link" hidden>Check another place</button>
         </div>
         <details id="more" hidden>
           <summary>Other weak roads here</summary>
@@ -100,6 +111,7 @@
         <li>The ambulance is a demonstration. It starts from outside the map, not from a real ambulance station.</li>
         <li>It doesn’t know which roads really flood. It only knows which ones have no way round.</li>
         <li>If a road is drawn as two separate lanes, one for each direction, we treat them as two roads. A flood could close both.</li>
+        <li>For towns you search, we load an area about 6 km across. We don’t load rivers or the sea for them, so a suggested road might cross water.</li>
         <li>A new link is a straight line on the map. It ignores hills, owners, nature and cost. An engineer must check it.</li>
         <li>OpenStreetMap is made by volunteers. A road or gate can be missing or wrong.</li>
       </ul>
@@ -107,11 +119,12 @@
   </main>
 
   <footer>
-    <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, under the Open Database Licence. Saved on <span id="date"></span>.</p>
-    <p>A student project. AI helped to build it. No accounts, no tracking.</p>
+    <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, under the Open Database Licence. This map is from <span id="date"></span>. Search by Nominatim, maps by Overpass.</p>
+    <p>A student project. AI helped to build it. No accounts, no tracking. If you search, your town’s name is sent to OpenStreetMap to get its map.</p>
   </footer>
 
   <script src="streets.js"></script>
+  <script src="live.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

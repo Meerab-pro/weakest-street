@@ -8,13 +8,14 @@ Some neighbourhoods have only one road in. If it floods or is blocked, an ambula
 
 **Live website:** https://meerab-pro.github.io/weakest-street/
 
-Or download it and double-click `index.html`. The three maps are saved in `data/`, so it works without the internet.
+**How to use it:** type your town and press **Check**. The story plays by itself: an ambulance gets through, the road floods, and you see how many buildings are cut off. Then press **How can we fix it?**
 
-1. Pick an area. Every light is a building.
-2. Press **Show me**. On a normal day, the ambulance gets through.
-3. Press **What if it floods?** The road closes, the ambulance is stuck, and the cut-off buildings go dark.
-4. Press **Build a second way in**. One new road lets help through again. Then press **Your turn** and tap two junctions to build your own.
-5. **Show all weak roads** colours every road by how many buildings depend on it. Tap any road to close it.
+You can also watch one of the 4 saved examples. They are in `data/`, so they work without the internet if you download the project and double-click `index.html`.
+
+More to try:
+
+- **Can you find a better road?** Tap two junctions to build your own road and compare it with the computer's.
+- **Show all weak roads** colours every road by how many buildings depend on it. Tap any road to close it.
 
 ## Results
 
@@ -23,10 +24,11 @@ Or download it and double-click `index.html`. The three maps are saved in `data/
 | Isle of Portland, United Kingdom | Portland Road | 8,200 → 0 | 2.7 km | 11,411 → 8,095 |
 | Eastbourne, Lower Hutt, New Zealand | Marine Drive | 2,353 → 0 | 3.1 km | 9,283 → 7,147 |
 | Masiphumelele, Cape Town, South Africa | Unnamed road | 259 → 0 | 0.2 km | 3,572 → 3,497 |
+| Banff, Canada | Bow River Bridge | 658 → 0 | 0.4 km | 1,073 → 850 |
 
-These are for the maps saved on 26 December 2026. "New link" is the length of a straight line. A test checks that this table matches the code.
+These are for the example maps saved on 26 December 2026. "New link" is the length of a straight line. A test checks that this table matches the code.
 
-Two answers agree with what is written elsewhere. Wikipedia says the A354 (the causeway that Portland Road leads onto) is the only land access to Portland. It also says heavy seas over Marine Drive once cut Eastbourne off. We found no such check for Masiphumelele.
+Two answers agree with what is written elsewhere. Wikipedia says the A354 (the causeway that Portland Road leads onto) is the only land access to Portland. It also says heavy seas over Marine Drive once cut Eastbourne off. We found no such check for Masiphumelele or Banff.
 
 ## How it works
 
@@ -47,15 +49,17 @@ node --test tests/
 This needs [Node.js](https://nodejs.org) 22 or newer. The tests:
 
 - close every road, one by one, on 2,000 small random maps (13,650 roads) and compare with the algorithm;
-- close every road on the 3 real maps (7,088 roads) and compare again;
+- close every road on the 4 real maps (7,868 roads) and compare again;
 - check the ambulance's routes on 600 small random maps against a slower method, and drive each one road by road;
 - check 874 suggested links against every possible link on small random maps;
-- check that the suggested link really reconnects everything on the 3 real maps.
+- check that the suggested link really reconnects everything on the 4 real maps.
 
 In the last run there were no mismatches. The website also has a **Close every road** button that repeats the check in front of you.
 
 ## Limits
 
+- **Any town you search uses free public servers** (Nominatim for the name, Overpass for the map). They can be slow or busy. We load about 6 km across, without rivers or the sea, so a suggested road might cross water.
+- **Some towns have few buildings on the map.** Then we count street corners instead, and the site says so.
 - **The lights show who can be reached by road.** They are not real power cuts. Grey dots are buildings we can't connect to a road, and they are never counted.
 - **The ambulance is a demonstration.** It doesn't start from a real ambulance station.
 - **Buildings are not residents.** A shed counts the same as a block of flats, and some buildings are missing from the map.
@@ -75,7 +79,7 @@ In the last run there were no mismatches. The website also has a **Close every r
 
 ## How AI helped
 
-The student chose this idea from a list that AI suggested, and asked for a stronger version when the first design looked too simple. Claude Code (Claude Opus 5.6, by Anthropic) suggested the problem, the main flow, the algorithm and the checks. It wrote the code, the tests, the design and the first draft of this file, and picked the 3 areas and the rules for choosing a link.
+The student chose this idea from a list that AI suggested, and asked for a stronger version when the first design looked too simple. Claude Code (Claude Opus 5.6, by Anthropic) suggested the problem, the main flow, the algorithm and the checks. It wrote the code, the tests, the design and the first draft of this file, and picked the example areas and the rules for choosing a link.
 
 AI also made mistakes that the checks caught: one download had streets missing, the first Eastbourne map was too small, and one suggested link ran over 87 buildings. All three were fixed.
 
@@ -92,6 +96,7 @@ AI also made mistakes that the checks caught: one download had streets missing, 
 |---|---|
 | `index.html`, `style.css`, `app.js` | The page, how it looks, and the buttons and drawing |
 | `streets.js` | All the maths |
-| `data/` | The 3 saved maps |
+| `live.js` | Gets the map of any town |
+| `data/` | The 4 saved maps |
 | `tests/` | The tests |
 | `tools/` | Downloads and shrinks the maps: `node tools/download.mjs`, then `node tools/build.mjs`. To add a place, add it to `tools/areas.mjs` and `index.html` |
